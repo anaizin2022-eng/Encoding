@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>特徵編碼魔法學院 🪄</title>
+  
+  <!-- React & Babel -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+    
+    body {
+      font-family: 'Nunito', 'Noto Sans TC', sans-serif;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+      overscroll-behavior-y: none;
+    }
+
+    /* 3D 翻轉卡片核心 CSS */
+    .perspective-1000 { perspective: 1000px; }
+    .transform-style-3d { transform-style: preserve-3d; }
+    .backface-hidden { 
+      backface-visibility: hidden; 
+      -webkit-backface-visibility: hidden; /* 增加 Safari 支援 */
+    }
+    .rotate-y-180 { transform: rotateY(180deg); }
+    
+    .flip-card-inner {
+      transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card-inner.flipped {
+      transform: rotateY(180deg);
+    }
+
+    /* 動畫 */
+    .animate-fadeIn { animation: fadeIn 0.6s ease-out forwards; }
+    @keyframes fadeIn { 
+      from { opacity: 0; transform: translateY(20px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+    
+    .animate-float { animation: float 4s ease-in-out infinite; }
+    @keyframes float { 
+      0% { transform: translateY(0px); } 
+      50% { transform: translateY(-15px); } 
+      100% { transform: translateY(0px); } 
+    }
+
+    .animate-shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both infinite; }
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-1px, 0, 0); }
+      20%, 80% { transform: translate3d(2px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+      40%, 60% { transform: translate3d(4px, 0, 0); }
+    }
+
+    /* 魔法背景 */
+    .magic-bg {
+      background-image: 
+        radial-gradient(circle at 15% 50%, rgba(244, 114, 182, 0.15), transparent 50%),
+        radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.15), transparent 50%),
+        radial-gradient(circle at 50% 80%, rgba(167, 139, 250, 0.15), transparent 50%);
+      transition: all 1s ease;
+    }
+
+    /* 維度爆炸碎片 */
+    .dimension-particle {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      background: #38bdf8;
+      border-radius: 4px;
+      animation: explode 1.5s forwards ease-out;
+      opacity: 0;
+    }
+    @keyframes explode {
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+      100% { transform: translate(var(--tx), var(--ty)) scale(0) rotate(360deg); opacity: 0; }
+    }
+  </style>
+</head>
+<body class="selection:bg-pink-200 selection:text-pink-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // --- 知識點資料庫 (對應圖片內容) ---
+    const encodingData = [
+      {
+        id: "label",
+        name: "標籤/順序編碼",
+        eng: "Label / Ordinal Encoding",
+        type: "有序 (Ordinal)",
+        dim: "不會 (維持 1 欄)",
+        risk: "用於無序資料會產生虛假的順序關係",
+        emoji: "🏷️",
+        color: "from-emerald-400 to-teal-500",
+        shadow: "shadow-emerald-200"
+      },
+      {
+        id: "onehot",
+        name: "獨熱編碼",
+        eng: "One-Hot Encoding",
+        type: "無序 (Nominal)",
+        dim: "會 (暴增 N 欄)",
+        risk: "類別過多時會導致「維度爆炸」",
+        emoji: "🔥",
+        color: "from-rose-400 to-red-500",
+        shadow: "shadow-rose-200"
+      },
+      {
+        id: "target",
+        name: "目標編碼",
+        eng: "Target Encoding",
+        type: "無序，且為高基數",
+        dim: "不會 (維持 1 欄)",
+        risk: "容易引發資料洩漏與「過擬合 (Overfitting)」",
+        emoji: "🎯",
+        color: "from-purple-400 to-indigo-500",
+        shadow: "shadow-purple-200"
+      },
+      {
+        id: "freq",
+        name: "頻率編碼",
+        eng: "Frequency Encoding",
+        type: "無序，且為高基數",
+        dim: "不會 (維持 1 欄)",
+        risk: "頻率相同的不同類別會無法區分",
+        emoji: "📊",
+        color: "from-sky-400 to-blue-500",
+        shadow: "shadow-sky-200"
+      },
+      {
+        id: "binary",
+        name: "二進位編碼",
+        eng: "Binary Encoding",
+        type: "無序，且為高基數",
+        dim: "微幅增加 (log2N)",
+        risk: "解釋性差，特徵背後的商業意義變得模糊",
+        emoji: "🔢",
+        color: "from-amber-400 to-orange-500",
+        shadow: "shadow-amber-200"
+      }
+    ];
+
+    // --- 3D 翻轉卡片組件 ---
+    const FlipCard = ({ data, isFlipped, onClick }) => {
+      return (
+        <div className="flip-card perspective-1000 w-full h-80 cursor-pointer group" onClick={onClick}>
+          <div className={`flip-card-inner relative w-full h-full ${isFlipped ? 'flipped' : ''}`}>
+            
+            {/* 卡片正面 */}
+            <div className={`absolute w-full h-full backface-hidden bg-gradient-to-br ${data.color} rounded-3xl p-6 flex flex-col items-center justify-center text-white shadow-xl ${data.shadow} group-hover:-translate-y-2 transition-transform duration-300 border-4 border-white/20`}>
+              <div className="text-6xl mb-4 drop-shadow-md animate-float">{data.emoji}</div>
+              <h3 className="text-2xl font-black text-center mb-1">{data.name}</h3>
+              <p className="text-sm opacity-90 font-bold mb-4">{data.eng}</p>
+              <div className="mt-auto bg-white/20 px-4 py-2 rounded-full backdrop-blur-sm text-sm font-bold flex items-center">
+                <span className="animate-pulse mr-2">✨</span> 點擊翻轉看魔法屬性
+              </div>
+            </div>
+
+            {/* 卡片背面 */}
+            <div className="absolute w-full h-full backface-hidden rotate-y-180 bg-white rounded-3xl p-6 flex flex-col justify-center text-slate-800 shadow-xl border-4 border-slate-100">
+              <div className="text-center mb-4 border-b-2 border-slate-100 pb-2">
+                <span className="text-3xl">{data.emoji}</span>
+                <h3 className="text-xl font-black text-slate-700">{data.name}</h3>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <span className="text-indigo-500 font-black block mb-1">📌 適用資料類型</span>
+                  <span className="font-bold">{data.type}</span>
+                </div>
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <span className="text-emerald-500 font-black block mb-1">📏 會不會增加維度？</span>
+                  <span className="font-bold">{data.dim}</span>
+                </div>
+                <div className="bg-rose-50 p-3 rounded-xl border border-rose-100">
+                  <span className="text-rose-500 font-black block mb-1">⚠️ 主要缺點 / 風險</span>
+                  <span className="font-bold text-rose-700">{data.risk}</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      );
+    };
+
+    // --- 主遊戲組件 ---
+    function EncodingAcademy() {
+      const [stage, setStage] = useState(0);
+      const [flippedCards, setFlippedCards] = useState({});
+      
+      // 測驗狀態
+      const [quizIndex, setQuizIndex] = useState(0);
+      const [score, setScore] = useState(0);
+      const [feedback, setFeedback] = useState(null);
+
+      const toggleFlip = (id) => {
+        setFlippedCards(prev => ({ ...prev, [id]: !prev[id] }));
+      };
+
+      const renderHeader = (title, subtitle) => (
+        <div className="text-center mb-8 animate-fadeIn">
+          <h2 className="text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-500 mb-2">{title}</h2>
+          <p className="text-slate-600 font-bold">{subtitle}</p>
+        </div>
+      );
+
+      // === Stage 0: 首頁 ===
+      const renderIntro = () => (
+        <div className="flex flex-col items-center justify-center min-h-[70vh] text-center animate-fadeIn">
+          <div className="relative mb-8">
+            <div className="absolute inset-0 bg-pink-400 blur-3xl opacity-30 rounded-full animate-pulse"></div>
+            <div className="text-8xl md:text-9xl animate-float drop-shadow-2xl relative z-10">🏫</div>
+          </div>
+          <h1 className="text-4xl md:text-6xl font-black text-slate-800 mb-4 tracking-tight">特徵編碼<span className="text-pink-500">魔法學院</span></h1>
+          <p className="text-lg text-slate-600 font-bold max-w-lg mx-auto mb-8 leading-relaxed bg-white/50 p-4 rounded-2xl border border-white">
+            歡迎來到機器學習的魔法起點！<br/>在這裡，我們要把難懂的「類別資料」施展法術，變成 AI 看得懂的「數字」。準備好學習 5 大編碼法術了嗎？
+          </p>
+          <button 
+            onClick={() => setStage(1)} 
+            className="px-8 py-4 bg-gradient-to-r from-pink-500 to-indigo-500 text-white font-black text-xl rounded-full shadow-[0_10px_25px_rgba(236,72,153,0.4)] hover:scale-105 transition-transform"
+          >
+            開啟魔法圖鑑 🪄
+          </button>
+        </div>
+      );
+
+      // === Stage 1: 基礎法術 (Label & One-Hot) ===
+      const renderBasicSpells = () => (
+        <div className="w-full max-w-4xl mx-auto min-h-[70vh] flex flex-col animate-fadeIn">
+          {renderHeader("第一章：基礎精靈的抉擇", "了解資料有沒有「順序」，是選擇法術的關鍵！")}
+          
+          <div className="grid md:grid-cols-2 gap-8 flex-1 content-center mb-8">
+            <FlipCard data={encodingData[0]} isFlipped={flippedCards[encodingData[0].id]} onClick={() => toggleFlip(encodingData[0].id)} />
+            <FlipCard data={encodingData[1]} isFlipped={flippedCards[encodingData[1].id]} onClick={() => toggleFlip(encodingData[1].id)} />
+          </div>
+
+          <div className="bg-indigo-50 border-l-4 border-indigo-400 p-4 rounded-r-xl mb-8 font-bold text-indigo-800 text-sm md:text-base">
+            💡 <span className="text-indigo-600">學院提示：</span>衣服尺寸 (S, M, L) 有大小之分，適合用 <span className="bg-white px-2 rounded border shadow-sm">🏷️ 標籤編碼</span>。<br/>
+            如果是顏色 (紅, 藍, 綠) 沒有大小之分，若硬用標籤編碼會產生「虛假的順序」，這時就要召喚 <span className="bg-white px-2 rounded border shadow-sm">🔥 獨熱編碼</span>！
+          </div>
+
+          <div className="flex justify-end">
+            <button onClick={() => setStage(2)} className="px-6 py-3 bg-slate-800 text-white font-bold rounded-full hover:bg-slate-700 transition-colors">
+              下一章：維度危機 ➔
+            </button>
+          </div>
+        </div>
+      );
+
+      // === Stage 2: 維度爆炸動畫 ===
+      const [isExploding, setIsExploding] = useState(false);
+      const handleExplode = () => {
+        setIsExploding(true);
+        setTimeout(() => setStage(3), 2500); // 動畫結束後跳轉
+      };
+
+      const renderDimensionExplosion = () => (
+        <div className="w-full max-w-4xl mx-auto min-h-[70vh] flex flex-col items-center justify-center animate-fadeIn relative">
+          <div className={`text-center transition-all ${isExploding ? 'animate-shake opacity-0 delay-500' : ''}`}>
+            <div className="text-7xl mb-4">🐉</div>
+            <h2 className="text-3xl font-black text-rose-600 mb-4">危機！遇見高基數魔物！</h2>
+            <p className="text-slate-700 font-bold mb-8 bg-white p-6 rounded-2xl shadow-sm border border-rose-100 max-w-lg">
+              這是一隻代表「台灣 368 個鄉鎮市區」的無序魔物 (High Cardinality)。<br/><br/>
+              如果我們對它施展 <span className="font-black text-rose-500">🔥獨熱編碼 (One-Hot)</span>，會發生什麼事？
+            </p>
+            <button onClick={handleExplode} disabled={isExploding} className="px-8 py-4 bg-rose-500 text-white font-black text-lg rounded-full shadow-lg hover:bg-rose-600 animate-pulse">
+              施展獨熱編碼！🔥
+            </button>
+          </div>
+
+          {isExploding && (
+            <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-50">
+              <div className="text-5xl font-black text-rose-600 bg-white/90 px-8 py-4 rounded-3xl shadow-2xl absolute z-10 border-4 border-rose-500">
+                💥 維度爆炸啦！(暴增 N 欄)
+              </div>
+              {/* 產生 50 個碎片動畫 */}
+              {[...Array(50)].map((_, i) => (
+                <div key={i} className="dimension-particle" style={{
+                  '--tx': `${(Math.random() - 0.5) * 600}px`,
+                  '--ty': `${(Math.random() - 0.5) * 600}px`,
+                  background: ['#f43f5e', '#ec4899', '#8b5cf6'][Math.floor(Math.random()*3)]
+                }}></div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+
+      // === Stage 3: 高基數三大護法 ===
+      const renderAdvancedSpells = () => (
+        <div className="w-full max-w-5xl mx-auto min-h-[70vh] flex flex-col animate-fadeIn">
+          {renderHeader("第二章：高基數的救援法術", "為了防止維度爆炸，我們有這三種進階編碼法術！")}
+          
+          <div className="grid md:grid-cols-3 gap-6 flex-1 content-center mb-8">
+            <FlipCard data={encodingData[2]} isFlipped={flippedCards[encodingData[2].id]} onClick={() => toggleFlip(encodingData[2].id)} />
+            <FlipCard data={encodingData[3]} isFlipped={flippedCards[encodingData[3].id]} onClick={() => toggleFlip(encodingData[3].id)} />
+            <FlipCard data={encodingData[4]} isFlipped={flippedCards[encodingData[4].id]} onClick={() => toggleFlip(encodingData[4].id)} />
+          </div>
+
+          <div className="bg-amber-50 border-l-4 border-amber-400 p-4 rounded-r-xl mb-8 font-bold text-amber-800 text-sm md:text-base flex flex-col gap-2">
+            <div>⚠️ <span className="font-black text-amber-600">危險警告：</span>這三個法術雖然不會維度爆炸，但都有代價！</div>
+            <ul className="list-disc list-inside space-y-1 ml-2 text-slate-700">
+              <li>🎯 目標編碼：最怕偷看答案導致<span className="text-rose-500 font-bold">過擬合 (Overfitting)</span>。</li>
+              <li>📊 頻率編碼：如果兩個類別出現次數一樣，AI 會<span className="text-rose-500 font-bold">無法區分</span>它們。</li>
+              <li>🔢 二進位編碼：把類別轉成 001, 010，<span className="text-rose-500 font-bold">解釋性極差</span>，人類看不懂業務意義。</li>
+            </ul>
+          </div>
+
+          <div className="flex justify-between items-center">
+            <button onClick={() => setStage(1)} className="px-6 py-3 text-slate-500 font-bold hover:text-slate-800">
+              🔙 回復習基礎
+            </button>
+            <button onClick={() => setStage(4)} className="px-8 py-4 bg-gradient-to-r from-teal-400 to-emerald-500 text-white font-black rounded-full shadow-lg hover:scale-105 transition-transform animate-bounce">
+              前往期末實戰測驗 ⚔️
+            </button>
+          </div>
+        </div>
+      );
+
+      // === Stage 4: 實戰打怪 (Quiz) ===
+      const quizQuestions = [
+        {
+          q: "有一組資料是「會員等級」(銅牌、銀牌、金牌)。請問最適合用哪種編碼？",
+          options: ["🏷️ 標籤/順序編碼", "🔥 獨熱編碼", "🎯 目標編碼"],
+          ans: 0,
+          correctMsg: "正確！等級有大小順序，標籤編碼 (1, 2, 3) 完美保留了順序關係。",
+          errorMsg: "不對喔！會員等級是有順序的，用其他編碼會流失順序資訊。"
+        },
+        {
+          q: "我用了「獨熱編碼 (One-Hot)」，結果電腦記憶體爆滿跑不動了！這被稱為什麼問題？",
+          options: ["過擬合 (Overfitting)", "維度爆炸", "資料洩漏"],
+          ans: 1,
+          correctMsg: "正確！類別過多時，One-Hot 會產生 N 個新欄位，導致維度爆炸。",
+          errorMsg: "不對喔！這是因為欄位暴增導致的問題。"
+        },
+        {
+          q: "為了處理「無序且高基數」的資料，我選用了「目標編碼 (Target)」。但我需要特別小心什麼風險？",
+          options: ["解釋性變差", "產生虛假順序", "容易引發過擬合與資料洩漏"],
+          ans: 2,
+          correctMsg: "答對了！目標編碼利用了 Y 值(目標)來編碼，沒處理好就會引發過擬合。",
+          errorMsg: "再想一下！看看目標編碼的卡片背面寫了什麼缺點？"
+        },
+        {
+          q: "老闆要求模型預測結果的「商業解釋性」必須很高。此時遇到高基數資料，你最不該用哪個？",
+          options: ["📊 頻率編碼", "🔢 二進位編碼", "🎯 目標編碼"],
+          ans: 1,
+          correctMsg: "正確！二進位編碼會把特徵打散成 0 和 1，解釋性最差，老闆會看不懂！",
+          errorMsg: "不對喔！哪個編碼法會讓「商業意義變得模糊」？"
+        }
+      ];
+
+      const handleAnswer = (optIndex) => {
+        const isCorrect = optIndex === quizQuestions[quizIndex].ans;
+        setFeedback({ isCorrect, msg: isCorrect ? quizQuestions[quizIndex].correctMsg : quizQuestions[quizIndex].errorMsg });
+        
+        if (isCorrect) setScore(s => s + 25);
+
+        setTimeout(() => {
+          setFeedback(null);
+          if (quizIndex < quizQuestions.length - 1) {
+            setQuizIndex(q => q + 1);
+          } else {
+            setStage(5); // 前往結業
+          }
+        }, 2000);
+      };
+
+      const renderQuiz = () => {
+        const q = quizQuestions[quizIndex];
+        return (
+          <div className="w-full max-w-3xl mx-auto min-h-[70vh] flex flex-col items-center justify-center animate-fadeIn">
+            <div className="w-full flex justify-between items-center mb-6 px-4">
+              <span className="font-black text-slate-400">關卡 {quizIndex + 1} / 4</span>
+              <span className="font-black text-emerald-500 bg-emerald-50 px-4 py-1 rounded-full border border-emerald-200">積分: {score}</span>
+            </div>
+            
+            <div className="bg-white w-full p-8 rounded-3xl shadow-xl border-t-8 border-amber-400 relative">
+              {/* 回饋覆蓋層 */}
+              {feedback && (
+                <div className={`absolute inset-0 z-10 rounded-3xl flex flex-col items-center justify-center p-8 text-center backdrop-blur-md bg-white/90 ${feedback.isCorrect ? 'text-emerald-600' : 'text-rose-600'} animate-fadeIn`}>
+                  <div className="text-6xl mb-4">{feedback.isCorrect ? '✅' : '❌'}</div>
+                  <h3 className="text-2xl font-black mb-2">{feedback.isCorrect ? '法術成功！' : '法術反噬！'}</h3>
+                  <p className="font-bold">{feedback.msg}</p>
+                </div>
+              )}
+
+              <h2 className="text-2xl font-black text-slate-800 mb-8 leading-relaxed">
+                {q.q}
+              </h2>
+              
+              <div className="space-y-4">
+                {q.options.map((opt, idx) => (
+                  <button 
+                    key={idx} 
+                    onClick={() => !feedback && handleAnswer(idx)}
+                    className="w-full text-left p-5 rounded-2xl border-2 border-slate-100 hover:border-amber-400 hover:bg-amber-50 font-bold text-slate-700 transition-all shadow-sm hover:shadow-md flex items-center group"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center mr-4 group-hover:bg-amber-400 group-hover:text-white transition-colors">
+                      {["A", "B", "C"][idx]}
+                    </span>
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // === Stage 5: 結業大廳 (總表) ===
+      const renderSummary = () => (
+        <div className="w-full max-w-6xl mx-auto min-h-[70vh] flex flex-col items-center animate-fadeIn py-8">
+          <div className="text-8xl mb-4 animate-bounce">🎓</div>
+          <h2 className="text-4xl font-black text-slate-800 mb-2">恭喜完成魔法學院試煉！</h2>
+          <p className="text-slate-600 font-bold mb-8">最終積分：<span className="text-emerald-500 text-2xl">{score}</span> / 100</p>
+          
+          <div className="w-full bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-200">
+            <div className="bg-slate-800 text-white p-4 text-center font-black tracking-widest">魔法編碼總圖鑑 (可截圖保存)</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[800px]">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-600 text-sm">
+                    <th className="p-4 border-b-2 font-black">編碼名稱</th>
+                    <th className="p-4 border-b-2 font-black">英文名稱</th>
+                    <th className="p-4 border-b-2 font-black">適用資料類型</th>
+                    <th className="p-4 border-b-2 font-black">會增加維度？</th>
+                    <th className="p-4 border-b-2 font-black">主要缺點 / 風險</th>
+                  </tr>
+                </thead>
+                <tbody className="text-sm font-bold text-slate-700">
+                  {encodingData.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors">
+                      <td className="p-4 flex items-center gap-2"><span className="text-xl">{row.emoji}</span> {row.name}</td>
+                      <td className="p-4 text-slate-500">{row.eng}</td>
+                      <td className="p-4"><span className="bg-indigo-50 text-indigo-700 px-2 py-1 rounded">{row.type}</span></td>
+                      <td className="p-4">
+                        <span className={`px-2 py-1 rounded ${row.dim.includes('暴增') ? 'bg-rose-50 text-rose-700' : row.dim.includes('增加') ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                          {row.dim}
+                        </span>
+                      </td>
+                      <td className="p-4 text-rose-600">{row.risk}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <button onClick={() => {setStage(0); setScore(0); setQuizIndex(0); setFlippedCards({});}} className="mt-10 px-8 py-4 bg-slate-200 text-slate-700 font-black rounded-full hover:bg-slate-300 transition-colors">
+            🔄 重新體驗課程
+          </button>
+        </div>
+      );
+
+      // --- 主畫面渲染 ---
+      return (
+        <div className="min-h-screen relative magic-bg p-4 md:p-8 flex items-center justify-center">
+          <div className="w-full max-w-6xl z-10 flex flex-col h-[90vh]">
+            {/* 遊戲區塊外框 */}
+            <div className="flex-1 bg-white/40 border border-white/60 rounded-[2.5rem] p-4 md:p-10 shadow-[0_20px_40px_rgba(0,0,0,0.05)] backdrop-blur-xl overflow-y-auto custom-scrollbar flex flex-col">
+              {stage === 0 && renderIntro()}
+              {stage === 1 && renderBasicSpells()}
+              {stage === 2 && renderDimensionExplosion()}
+              {stage === 3 && renderAdvancedSpells()}
+              {stage === 4 && renderQuiz()}
+              {stage === 5 && renderSummary()}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<EncodingAcademy />);
+  </script>
+</body>
+</html>
